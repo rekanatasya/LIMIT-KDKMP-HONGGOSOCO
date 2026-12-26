@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KDKMP Honggosoco - Cek Limit Harian</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-white text-slate-800 min-h-screen font-sans">
+  <div class="max-w-4xl mx-auto p-4 md:p-6">
+    <!-- Header Merah Putih -->
+    <div class="bg-red-700 text-white rounded-2xl p-5 shadow-md border-b-4 border-red-900 flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-6">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">KDKMP Honggosoco — Cek Limit NIK</h1>
+        <p class="text-red-100 text-xs mt-1">Status: <span id="syncStatus">Memuat...</span></p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="openConfigModal()" class="bg-white/15 hover:bg-white/25 text-white text-xs font-semibold px-3 py-2 rounded-lg">Setting Sheets</button>
+        <button onclick="syncFromCloud()" class="bg-red-800 hover:bg-red-900 text-white text-xs font-semibold px-3 py-2 rounded-lg">Sync</button>
+        <button onclick="openLimitModal()" class="bg-white/15 hover:bg-white/25 text-white text-xs font-semibold px-3 py-2 rounded-lg">Atur Limit</button>
+        <button onclick="exportCSV()" class="bg-white text-red-700 hover:bg-red-50 text-xs font-semibold px-3 py-2 rounded-lg">Export CSV</button>
+      </div>
+    </div>
+
+    <!-- Form Input -->
+    <div class="bg-white rounded-2xl shadow-sm border border-red-100 p-5 mb-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-bold text-slate-800">Input Transaksi</h2>
+        <span id="ruleBadge" class="text-xs font-semibold bg-red-50 text-red-700 border border-red-200 px-2.5 py-1 rounded-full">Maks. 2 / hari</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">NIK (16 Digit)</label>
+          <input id="nikInput" type="text" maxlength="16" inputmode="numeric" placeholder="331906..." oninput="handleNikInput()" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-600" />
+          <div id="nikStatus" class="text-xs mt-1.5 font-medium text-slate-500">Masukkan 16 digit NIK untuk cek kuota.</div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Pembeli</label>
+          <input id="namaInput" type="text" placeholder="Nama sesuai KTP" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-600" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Barang</label>
+          <select id="barangInput" onchange="updateFormState()" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-600">
+            <option value="Minyak Kita">Minyak Kita</option>
+            <option value="Beras SPHP (5 kg)">Beras SPHP (5 kg)</option>
+            <option value="Raja Gula (1 kg)">Raja Gula (1 kg)</option>
+            <option value="Gas LPG 3 kg">Gas LPG 3 kg</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Jumlah</label>
+          <select id="jumlahInput" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-600"></select>
+        </div>
+      </div>
+
+      <button id="btnSimpan" onclick="submitTransaksi()" disabled class="mt-5 w-full bg-red-700 hover:bg-red-800 disabled:bg-slate-300 text-white font-semibold py-2.5 rounded-xl text-sm">
+        Simpan Transaksi
+      </button>
+    </div>
+
+    <!-- Riwayat -->
+    <div class="bg-white rounded-2xl shadow-sm border border-red-100 p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <h2 class="font-bold text-slate-800">Riwayat Transaksi</h2>
+        <div class="flex gap-2">
+          <input id="searchInput" type="text" placeholder="Cari NIK / nama..." oninput="renderTable()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-600" />
+          <input id="dateFilter" type="date" onchange="renderTable()" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-600" />
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead>
+            <tr class="border-b border-red-100 text-slate-500">
+              <th class="py-2 pr-3">Tanggal/Waktu</th>
+              <th class="py-2 pr-3">NIK</th>
+              <th class="py-2 pr-3">Nama</th>
+              <th class="py-2 pr-3">Barang</th>
+              <th class="py-2 pr-3 text-center">Jml</th>
+              <th class="py-2 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+        <div id="emptyState" class="text-center text-slate-400 text-xs py-6 hidden">Belum ada transaksi di tanggal ini.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Setting Sheets -->
+  <div id="configModal" class="fixed inset-0 bg-black/40 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 border-t-4 border-red-700">
+      <h3 class="font-bold text-slate-800 mb-1">Hubungkan Google Sheets</h3>
+      <p class="text-xs text-slate-500 mb-4">Tempel URL Web App (/exec) dari Apps Script dan PIN kasir.</p>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">URL Web App</label>
+          <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">PIN Kasir</label>
+          <input id="cfgPin" type="text" placeholder="1234" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 mt-5">
+        <button onclick="closeConfigModal()" class="px-3 py-2 text-xs text-slate-600 hover:bg-slate-100 rounded-lg">Pakai Lokal Saja</button>
+        <button onclick="saveConfig()" class="px-4 py-2 text-xs font-semibold bg-red-700 hover:bg-red-800 text-white rounded-lg">Simpan & Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Atur Limit -->
+  <div id="limitModal" class="fixed inset-0 bg-black/40 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 border-t-4 border-red-700">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-bold text-slate-800">Atur Limit Barang</h3>
+        <button onclick="closeLimitModal()" class="text-slate-400 text-lg font-bold">&times;</button>
+      </div>
+      <div id="limitFields" class="space-y-3 max-h-72 overflow-y-auto pr-1"></div>
+      <div class="flex justify-end gap-2 mt-5">
+        <button onclick="closeLimitModal()" class="px-4 py-2 text-xs text-slate-600 hover:bg-slate-100 rounded-lg">Batal</button>
+        <button onclick="saveLimitRules()" class="px-4 py-2 text-xs font-semibold bg-red-700 hover:bg-red-800 text-white rounded-lg">Simpan Aturan</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 right-5 bg-red-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg hidden z-50"></div>
+
+  <script>
+    const DEFAULT_ITEMS = ["Minyak Kita", "Beras SPHP (5 kg)", "Raja Gula (1 kg)", "Gas LPG 3 kg", "Lainnya"];
+    let API_URL = localStorage.getItem("kdkmp_api_url") || "";
+    let PIN_KASIR = localStorage.getItem("kdkmp_pin") || "1234";
+    let rules = {
+      "Minyak Kita": { max: 2, period: "harian" },
+      "Beras SPHP (5 kg)": { max: 2, period: "harian" },
+      "Raja Gula (1 kg)": { max: 2, period: "harian" },
+      "Gas LPG 3 kg": { max: 1, period: "mingguan" },
+      "Lainnya": { max: 2, period: "harian" }
+    };
+    let transaksi = [];
+
+    const todayStr = () => new Date().toISOString().slice(0, 10);
+    const nowTime = () => new Date().toTimeString().slice(0, 5);
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg z-50 ${isError ? "bg-rose-950" : "bg-red-900"}`;
+      setTimeout(() => el.classList.add("hidden"), 2800);
+    }
+
+    function openConfigModal() {
+      document.getElementById("cfgUrl").value = API_URL;
+      document.getElementById("cfgPin").value = PIN_KASIR;
+      const m = document.getElementById("configModal");
+      m.classList.remove("hidden"); m.classList.add("flex");
+    }
+    function closeConfigModal() {
+      const m = document.getElementById("configModal");
+      m.classList.add("hidden"); m.classList.remove("flex");
+    }
+    function saveConfig() {
+      API_URL = document.getElementById("cfgUrl").value.trim();
+      PIN_KASIR = document.getElementById("cfgPin").value.trim() || "1234";
+      localStorage.setItem("kdkmp_api_url", API_URL);
+      localStorage.setItem("kdkmp_pin", PIN_KASIR);
+      closeConfigModal();
+      syncFromCloud();
+    }
+
+    async function syncFromCloud() {
+      transaksi = JSON.parse(localStorage.getItem("kdkmp_trx") || "[]");
+      const savedRules = JSON.parse(localStorage.getItem("kdkmp_rules") || "null");
+      if (savedRules) rules = savedRules;
+
+      if (!API_URL) {
+        document.getElementById("syncStatus").textContent = "Mode Lokal (klik Setting Sheets untuk hubungkan)";
+        updateFormState(); renderTable();
+        return;
+      }
+      document.getElementById("syncStatus").textContent = "Menyinkronkan...";
+      try {
+        const res = await fetch(`${API_URL}?pin=${encodeURIComponent(PIN_KASIR)}`);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Gagal sync");
+        transaksi = data.transaksi || [];
+        if (data.rules && Object.keys(data.rules).length) rules = data.rules;
+        localStorage.setItem("kdkmp_trx", JSON.stringify(transaksi));
+        localStorage.setItem("kdkmp_rules", JSON.stringify(rules));
+        document.getElementById("syncStatus").textContent = "Tersinkron " + nowTime();
+      } catch (e) {
+        document.getElementById("syncStatus").textContent = "Gagal sync (pakai cache lokal)";
+        showToast(e.message, true);
+      }
+      updateFormState(); renderTable();
+    }
+
+    function getUsedQty(nik, barang) {
+      const rule = rules[barang] || { max: 2, period: "harian" };
+      const today = new Date(todayStr());
+      return transaksi.reduce((sum, t) => {
+        if (t.nik !== nik || t.barang !== barang) return sum;
+        if (rule.period === "harian") return t.tanggal === todayStr() ? sum + Number(t.jumlah) : sum;
+        const diff = (today - new Date(t.tanggal)) / 86400000;
+        return diff >= 0 && diff < 7 ? sum + Number(t.jumlah) : sum;
+      }, 0);
+    }
+
+    function handleNikInput() {
+      const el = document.getElementById("nikInput");
+      el.value = el.value.replace(/\D/g, "").slice(0, 16);
+      updateFormState();
+    }
+
+    function updateFormState() {
+      const nik = document.getElementById("nikInput").value;
+      const barang = document.getElementById("barangInput").value;
+      const rule = rules[barang] || { max: 2, period: "harian" };
+      document.getElementById("ruleBadge").textContent = `Maks. ${rule.max} / ${rule.period === "mingguan" ? "minggu" : "hari"}`;
+
+      const statusEl = document.getElementById("nikStatus");
+      const qtyEl = document.getElementById("jumlahInput");
+      const btn = document.getElementById("btnSimpan");
+
+      if (nik.length < 16) {
+        statusEl.textContent = `Masukkan 16 digit NIK (${nik.length}/16).`;
+        statusEl.className = "text-xs mt-1.5 font-medium text-slate-500";
+        qtyEl.innerHTML = `<option value="1">1</option>`;
+        btn.disabled = true;
+        return;
+      }
+      const sisa = Math.max(0, rule.max - getUsedQty(nik, barang));
+      if (sisa <= 0) {
+        statusEl.textContent = `DITOLAK — Kuota ${barang} sudah penuh.`;
+        statusEl.className = "text-xs mt-1.5 font-bold text-rose-700";
+        qtyEl.innerHTML = `<option value="0">Habis</option>`;
+        btn.disabled = true;
+      } else {
+        statusEl.textContent = `AMAN — Sisa kuota ${barang}: ${sisa}/${rule.max}.`;
+        statusEl.className = "text-xs mt-1.5 font-bold text-red-700";
+        qtyEl.innerHTML = Array.from({ length: sisa }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
+        btn.disabled = false;
+      }
+    }
+
+    async function submitTransaksi() {
+      const nik = document.getElementById("nikInput").value;
+      const nama = document.getElementById("namaInput").value.trim() || "-";
+      const barang = document.getElementById("barangInput").value;
+      const jumlah = Number(document.getElementById("jumlahInput").value);
+      if (nik.length !== 16 || jumlah < 1) return;
+
+      const record = { id: String(Date.now()), tanggal: todayStr(), waktu: nowTime(), nik, nama, barang, jumlah, created_at: new Date().toISOString() };
+      transaksi.unshift(record);
+      localStorage.setItem("kdkmp_trx", JSON.stringify(transaksi));
+      renderTable();
+      document.getElementById("nikInput").value = "";
+      document.getElementById("namaInput").value = "";
+      updateFormState();
+
+      if (API_URL) {
+        try {
+          const res = await fetch(API_URL, { method: "POST", body: JSON.stringify({ action: "add", pin: PIN_KASIR, data: record }) });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error);
+          showToast("Tersimpan & tersinkron!");
+        } catch (e) { showToast("Gagal sync: " + e.message, true); }
+      } else showToast("Tersimpan lokal");
+    }
+
+    async function deleteTrx(id) {
+      transaksi = transaksi.filter(t => String(t.id) !== String(id));
+      localStorage.setItem("kdkmp_trx", JSON.stringify(transaksi));
+      renderTable(); updateFormState();
+      if (API_URL) {
+        try { await fetch(API_URL, { method: "POST", body: JSON.stringify({ action: "delete", pin: PIN_KASIR, id }) }); } catch {}
+      }
+    }
+
+    function renderTable() {
+      const q = document.getElementById("searchInput").value.toLowerCase();
+      const d = document.getElementById("dateFilter").value;
+      const rows = transaksi.filter(t => (!d || t.tanggal === d) && (!q || t.nik.includes(q) || t.nama.toLowerCase().includes(q) || t.barang.toLowerCase().includes(q)));
+      const tbody = document.getElementById("tableBody");
+      const empty = document.getElementById("emptyState");
+      if (!rows.length) { tbody.innerHTML = ""; empty.classList.remove("hidden"); return; }
+      empty.classList.add("hidden");
+      tbody.innerHTML = rows.map(t => `
+        <tr>
+          <td class="py-2 pr-3 text-slate-600">${t.tanggal} ${t.waktu}</td>
+          <td class="py-2 pr-3 font-mono">${t.nik}</td>
+          <td class="py-2 pr-3">${t.nama}</td>
+          <td class="py-2 pr-3 font-medium">${t.barang}</td>
+          <td class="py-2 pr-3 text-center font-bold">${t.jumlah}</td>
+          <td class="py-2 text-right"><button onclick="deleteTrx('${t.id}')" class="text-red-700 hover:underline font-semibold">Hapus</button></td>
+        </tr>`).join("");
+    }
+
+    function openLimitModal() {
+      document.getElementById("limitFields").innerHTML = DEFAULT_ITEMS.map(item => {
+        const r = rules[item] || { max: 2, period: "harian" };
+        return `<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+          <span class="text-xs font-semibold">${item}</span>
+          <div class="flex gap-1.5">
+            <input type="number" min="1" value="${r.max}" data-item="${item}" class="limit-max w-14 border rounded-lg px-2 py-1 text-xs text-center" />
+            <select data-item="${item}" class="limit-period border rounded-lg px-2 py-1 text-xs bg-white">
+              <option value="harian" ${r.period === "harian" ? "selected" : ""}>/ hari</option>
+              <option value="mingguan" ${r.period === "mingguan" ? "selected" : ""}>/ minggu</option>
+            </select>
+          </div>
+        </div>`;
+      }).join("");
+      const m = document.getElementById("limitModal"); m.classList.remove("hidden"); m.classList.add("flex");
+    }
+    function closeLimitModal() { const m = document.getElementById("limitModal"); m.classList.add("hidden"); m.classList.remove("flex"); }
+
+    async function saveLimitRules() {
+      document.querySelectorAll(".limit-max").forEach(inp => {
+        const item = inp.dataset.item;
+        rules[item] = { max: Math.max(1, Number(inp.value) || 1), period: document.querySelector(`.limit-period[data-item="${item}"]`).value };
+      });
+      localStorage.setItem("kdkmp_rules", JSON.stringify(rules));
+      closeLimitModal(); updateFormState();
+      if (API_URL) {
+        try { await fetch(API_URL, { method: "POST", body: JSON.stringify({ action: "update_rules", pin: PIN_KASIR, rules }) }); showToast("Aturan tersimpan ke Sheets!"); } catch {}
+      } else showToast("Aturan diperbarui");
+    }
+
+    function exportCSV() {
+      let csv = "Tanggal,Waktu,NIK,Nama,Barang,Jumlah\n";
+      transaksi.forEach(t => { csv += `${t.tanggal},${t.waktu},="${t.nik}","${t.nama}","${t.barang}",${t.jumlah}\n`; });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      a.download = `rekap_kdkmp_${todayStr()}.csv`;
+      a.click();
+    }
+
+    document.getElementById("dateFilter").value = todayStr();
+    syncFromCloud();
+    if (!API_URL) openConfigModal();
+  </script>
+</body>
+</html>
